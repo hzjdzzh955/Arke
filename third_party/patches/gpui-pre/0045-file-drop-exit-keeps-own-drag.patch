@@ -1,0 +1,32 @@
+Arke: a file drop leaving the window ends only the external drag it created, not a drag of the app's own handed to the platform and passing back over its window.
+
+diff --git a/src/window.rs b/src/window.rs
+index cf60404..e1b807a 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -11,7 +11,7 @@ use crate::{
+     AsyncWindowContext, AtlasTile, AvailableSpace, Background, BorderStyle, Bounds, BoxShadow,
+     Capslock, Context, Corners, CursorHideMode, CursorStyle, Decorations, DevicePixels,
+     DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId, Edges, Effect, Entity,
+-    EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
++    EntityId, EventEmitter, ExternalPaths, FileDropEvent, FontId, Global, GlobalElementId, GlyphId, GpuSpecs,
+     Hsla, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent, KeyEvent,
+     Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers, ModifiersChangedEvent,
+     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, PaintedPath, Path,
+@@ -6436,7 +6436,15 @@ impl Window {
+                     })
+                 }
+                 FileDropEvent::Exited => {
+-                    if !cx.hand_restored_drag_to_platform(self.handle.window_id()) {
++                    // Arke: only the external drag this drop created ends here. A drag of the
++                    // app's own that was handed to the platform and passes back over its
++                    // window is still the app's: taking it here killed it whenever the
++                    // platform reported the exit before handing it back.
++                    if !cx.hand_restored_drag_to_platform(self.handle.window_id())
++                        && cx.active_drag.as_ref().is_some_and(|drag| {
++                            drag.value.downcast_ref::<ExternalPaths>().is_some()
++                        })
++                    {
+                         cx.active_drag.take();
+                     }
+                     self.refresh();
