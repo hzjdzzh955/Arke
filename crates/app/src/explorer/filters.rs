@@ -597,11 +597,14 @@ impl Explorer {
                     })
                     .aria_toggled(crate::a11y::toggled(on))
                     .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
-                    .flex_none()
+                    // The tabs share the row's whole width between them.
+                    .flex_1()
+                    .min_w_0()
                     .h(theme::h_ctl_sm())
-                    .px(theme::s_8())
+                    .px(theme::s_4())
                     .flex()
                     .items_center()
+                    .justify_center()
                     .cursor_pointer()
                     .text_size(theme::fs_12())
                     .whitespace_nowrap()
@@ -619,7 +622,7 @@ impl Explorer {
                         }
                     })
                     .when(at, |d| d.shadow(theme::focus_ring()))
-                    .child(choice.label)
+                    .child(div().min_w_0().truncate().child(choice.label))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.set_facet(Facet::Type, term.as_deref(), window, cx);
                         this.panel.cursor = PanelItem::Type(picked);
