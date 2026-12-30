@@ -86,7 +86,11 @@ pub(crate) fn row_shell(row: Stateful<Div>, ix: usize, height: Pixels, wash: Div
 }
 
 /// `tile`, the list's tile `ix`, with the selection background, cursor ring and hover wash drawn
-/// on the tile itself: what is put in it lies one under the other.
+/// on the tile itself: what is put in it lies one under the other. The tile is inset in its
+/// cell by a margin on every side, so neighbouring tiles keep a blank cross between them at
+/// any icon size: a right-click there is on empty space (the folder's menu), not on a file,
+/// and a marquee can start there. The cell's pitch is unchanged, so the grid's geometry
+/// (columns, keyboard steps, marquee rows) is as it was.
 pub(crate) fn tile_shell(
     tile: Stateful<Div>,
     ix: usize,
@@ -97,15 +101,17 @@ pub(crate) fn tile_shell(
 ) -> Stateful<Div> {
     tile.group(item_group(ix))
         .relative()
-        .w(width)
-        .h(height)
+        .w(width - theme::s_12())
+        .h(height - theme::s_12())
+        .mx(theme::s_6())
+        .my(theme::s_6())
         .flex_none()
         .flex()
         .flex_col()
         .items_center()
-        .pt(theme::s_4())
+        .pt(theme::s_2())
         .px(theme::s_4())
-        .gap(theme::s_4())
+        .gap(theme::s_2())
         .rounded(theme::r_8())
         .border_1()
         .border_color(if ring && focused {

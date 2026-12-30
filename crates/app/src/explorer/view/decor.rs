@@ -278,8 +278,11 @@ impl Explorer {
         }
     }
 
-    /// The icons of their own that search hits show once loaded (a program's, the one the user
-    /// gave a folder, Windows' for a type), as the rows of their folders do.
+    /// What search hits show once loaded: their thumbnails (drawn a little larger than the
+    /// row's icon, in `search_row`), and the icons of their own (a program's, the one the user
+    /// gave a folder, Windows' for a type), as the rows of their folders do. Search results
+    /// have no Icons or Photos view (#1211), so the row's thumbnail is what tells pictures and
+    /// videos apart there.
     fn hit_icons(
         &mut self,
         root: &Path,
@@ -288,6 +291,12 @@ impl Explorer {
     ) -> Vec<Option<ItemPicture>> {
         let icon_px =
             crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
+        let thumb_px = self.display.show_thumbnails.then(|| {
+            arke_core::thumbs::source_size(
+                f32::from(self.search_thumb_size()),
+                self.measured.ui_scale,
+            )
+        });
         // Hits of a search of the whole PC (no root) are on any drive, the others on one.
         let allowed = (!root.as_os_str().is_empty()).then(|| self.media_ok(root, cx));
         let keys: Vec<Option<MediaKey>> = hits
@@ -300,9 +309,9 @@ impl Explorer {
                 let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
                 let key = if read {
                     self.media
-                        .update(cx, |media, cx| media.shown_key(path, hit, None, cx))
+                        .update(cx, |media, cx| media.shown_key(path, hit, thumb_px, cx))
                 } else {
-                    MediaKey::unread(root, hit, false)
+                    MediaKey::unread(root, hit, thumb_px.is_some())
                 };
                 key.map(|key| key.with_icon_px(icon_px))
             })

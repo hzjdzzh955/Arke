@@ -352,7 +352,12 @@ impl Explorer {
         } else {
             self.drop_dir(ix)
         };
-        let height = self.row_height();
+        // Search rows are taller, for their thumbnails.
+        let height = if self.search.mode {
+            self.search_row_height()
+        } else {
+            self.row_height()
+        };
         // Details rows end with their last column, like the header above (the list is blank past
         // it); the column view's rows span the list.
         let width = self.measured.cols.map(|c| c.row);
@@ -1584,7 +1589,13 @@ impl Explorer {
             match hit_at_row(row, at) {
                 None => {
                     if let Some((_, kind)) = similar {
-                        rows.push(self.similar_row_element(row, kind, None, focused, cx));
+                        rows.push(self.similar_row_element(
+                            row,
+                            kind,
+                            Some(self.search_row_height()),
+                            focused,
+                            cx,
+                        ));
                     }
                 }
                 Some(ix) => {
@@ -1620,6 +1631,9 @@ impl Explorer {
             .map(|renaming| (renaming.input.clone(), renaming.problem));
         let snippet = hit.snippet.clone().filter(|_| rename.is_none());
         let is_selected = self.hit_selected(ix, hit);
+        // A hit's thumbnail is drawn larger than the row's icon (what `hit_icons` loads it
+        // for), in a slot every row keeps, so names line up whether a thumbnail came or not.
+        let thumb = self.search_thumb_size();
         let chosen = self.search_selected_count();
         let is_cursor = has_ring(cursor == Some(ix), is_selected, chosen);
         let check = self.check_of(ix, is_selected, cx).map(in_row);
@@ -1633,12 +1647,20 @@ impl Explorer {
             .child(
                 self.name_block()
                     .children(check)
-                    .child(decor.visual(
-                        entry,
-                        theme::icon(),
-                        theme::icon(),
-                        self.measured.ui_scale,
-                    ))
+                    .child(
+                        div()
+                            .w(thumb)
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(decor.visual(
+                                entry,
+                                thumb,
+                                theme::icon(),
+                                self.measured.ui_scale,
+                            )),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -1654,7 +1676,7 @@ impl Explorer {
                                     SharedString::default(),
                                     RenamePlace::Row,
                                     None,
-                                    rename_box_h(self.row_height()),
+                                    rename_box_h(self.search_row_height()),
                                     None,
                                 )),
                                 None => d
