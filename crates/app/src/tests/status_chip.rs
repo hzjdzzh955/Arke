@@ -138,6 +138,62 @@ fn one_selected_item_adds_its_dates(cx: &mut TestAppContext) {
     );
 }
 
+/// One media file selected adds its dimensions and length to the row, read in the background
+/// whatever the view is: a picture's size, a video's size and length, a song's length alone.
+/// Several selected, or a file without media details, add none.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn one_selected_media_file_adds_its_dimensions_and_length(cx: &mut TestAppContext) {
+    let dir = r"C:\chip-media";
+    let picture = png_bytes(400, 300);
+    let fs = FakeFs::new();
+    fs.set_content(format!(r"{dir}\pic.png"), picture.clone());
+    fs.insert_dir(
+        dir,
+        vec![
+            file("pic.png", picture.len() as u64),
+            file("clip.mp4", 10),
+            file("song.mp3", 20),
+            file("note.txt", 5),
+        ],
+    );
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), dir);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(dir));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    settle(cx);
+
+    select(cx, &view, &["pic.png"]);
+    wait_row(cx, "the picture's dimensions", |t| {
+        t.contains(" · 400 \u{d7} 300")
+    });
+    select(cx, &view, &["clip.mp4"]);
+    wait_row(cx, "the video's dimensions and length", |t| {
+        t.contains(" · 1920 \u{d7} 1080 · 3:07")
+    });
+    select(cx, &view, &["song.mp3"]);
+    wait_row(cx, "the song's length alone", |t| {
+        t.contains(" · 3:07") && !t.contains('\u{d7}')
+    });
+    select(cx, &view, &["note.txt"]);
+    let text = row_text(cx).unwrap_or_default();
+    assert!(
+        !text.contains('\u{d7}') && !text.contains("3:07"),
+        "a text file has no media details: {text}"
+    );
+    select(cx, &view, &["clip.mp4", "song.mp3"]);
+    let text = row_text(cx).unwrap_or_default();
+    assert!(
+        !text.contains("1920") && !text.contains("3:07"),
+        "several selected have no one set of details: {text}"
+    );
+    assert_eq!(
+        view.update(cx, |v, _| v.dimension_reads_for_test()),
+        3,
+        "only the three media files were read, one at a time as selected"
+    );
+}
+
 /// In a narrow pane the selection's details are cut short, not the item count: "8 …" would say
 /// nothing (seen with the window in two sides).
 #[gpui::test]
