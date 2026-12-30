@@ -5,6 +5,7 @@
 //! GPUI tests for Paste with no files on the clipboard (#675): a picture becomes a `.png` and
 //! text a UTF-8 `.txt` in the folder shown.
 
+use super::kit::{click_and_settle, drawn, settle};
 use super::*;
 use crate::shell::{ClipboardData, NewFill};
 
@@ -243,5 +244,35 @@ fn undo_removes_the_pasted_file(cx: &mut TestAppContext) {
         [crate::shell::Undo::Remove(vec![PathBuf::from(
             r"C:\p\Pasted 2026-12-06 153012.txt"
         )])]
+    );
+}
+
+/// Paste stays in the pane row with a file selected (it acts on the folder shown), and its
+/// button pastes there without clearing the selection first.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn paste_is_offered_with_a_selection(cx: &mut TestAppContext) {
+    let (shell, view, cx) = open_folder(cx, vec![file("a.txt", 1)]);
+    *shell.clipboard.lock() = Some((
+        ClipboardFiles {
+            paths: vec![PathBuf::from(r"C:\other\x.txt")],
+            cut: false,
+        },
+        1,
+    ));
+    view.update(cx, |v, cx| {
+        v.selection.select_name("a.txt".into());
+        cx.notify();
+    });
+    settle(cx);
+    assert!(drawn(cx, "paste"), "Paste beside the selection's buttons");
+    click_and_settle(cx, "paste");
+    wait_until(cx, &view, "the copy runs", |_| !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Copy {
+            sources: vec![PathBuf::from(r"C:\other\x.txt")],
+            dest: PathBuf::from(r"C:\p"),
+        }]
     );
 }
