@@ -826,7 +826,7 @@ mod drag_source {
 
     /// Distance inside the client edge that counts as "back", so a drag just leaving the
     /// window isn't caught again immediately.
-    const INSET: i32 = 8;
+    const INSET: i32 = 2;
 
     /// [`ReturnAware::answer`].
     #[derive(Debug, PartialEq, Eq)]
