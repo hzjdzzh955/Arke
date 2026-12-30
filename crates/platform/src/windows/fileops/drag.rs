@@ -847,7 +847,11 @@ mod drag_source {
         after_lost_press: bool,
         /// Windows has reported the button down in this drag.
         seen_down: Cell<bool>,
-        /// The pointer has been seen off Arke in this drag.
+        /// The pointer has been off Arke in this drag. It starts so: Arke only hands a drag
+        /// over once the pointer has left its window or gone under another program's, so the
+        /// first time Windows asks with the pointer over Arke again, it has come back — even
+        /// if it came back before Windows ever asked while it was away (a quick trip to the
+        /// desktop and back), which used to leave the drag Windows' and Arke's card hidden.
         been_away: Cell<bool>,
         /// Windows has asked whether to go on at least once (for the log).
         asked: Cell<bool>,
@@ -877,7 +881,7 @@ mod drag_source {
                 returned: Rc::default(),
                 after_lost_press,
                 seen_down: Cell::new(goes_on),
-                been_away: Cell::new(goes_on),
+                been_away: Cell::new(true),
                 asked: Cell::new(goes_on),
                 watch,
                 over: RefCell::default(),
@@ -928,11 +932,10 @@ mod drag_source {
         /// What to do with the button state Windows reports. Released: drop, unless the drag
         /// was handed over after a lost press and the button was never seen down in it (then
         /// it may have been released before the hand-over, and nothing was aimed: cancel).
-        /// Held over Arke again after being off it: hand back to Arke's own drag (not after a
-        /// lost press, which has ended it). Arke hands the drag over as the pointer leaves, and
-        /// Windows may ask before the pointer is off the window (on its edge, a maximized window
-        /// above the taskbar): handing it back then would end the drag where Arke no longer sees
-        /// the pointer, and the drop would go nowhere (#1261).
+        /// Held over Arke again: hand back to Arke's own drag (not after a lost press, which
+        /// has ended it). `over_home` is only true with the pointer inside Arke's client area
+        /// and Arke topmost there, so handing back never ends the drag where Arke can't see
+        /// the pointer (#1261).
         pub(super) fn answer(&self, button_down: bool, over_home: impl FnOnce() -> bool) -> Answer {
             if !button_down {
                 return if self.after_lost_press && !self.seen_down.get() {
@@ -1496,12 +1499,9 @@ mod drag_tests {
         assert_eq!(ordinary.answer(true, || true), Answer::Home);
         assert_eq!(ordinary.answer(false, || false), Answer::Drop);
 
-        // #1261: handed over with the pointer still on Arke's edge, the drag stays Windows'
-        // until the pointer has been off Arke; then coming back hands it back.
+        // Handed over only once the pointer was off Arke, so over Arke again at the very
+        // first ask — back before Windows asked while it was away — hands it straight back.
         let edge = ReturnAware::new(HWND::default(), false, None);
-        assert_eq!(edge.answer(true, || true), Answer::Go, "not off Arke yet");
-        assert_eq!(edge.answer(true, || true), Answer::Go);
-        assert_eq!(edge.answer(true, || false), Answer::Go, "off Arke");
-        assert_eq!(edge.answer(true, || true), Answer::Home, "back over Arke");
+        assert_eq!(edge.answer(true, || true), Answer::Home, "back already");
     }
 }
