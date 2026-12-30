@@ -1763,6 +1763,11 @@ pub fn overlay() -> Rgba {
 pub fn fade() -> Rgba {
     alpha(surface(), 0.62)
 }
+/// The drag card's text pills: dark in either theme, so light text on them reads over the
+/// translucent card and whatever picture is under it.
+pub fn drag_pill() -> Rgba {
+    alpha(hex(0x141414), 0.72)
+}
 /// Dialog backdrop.
 pub fn veil() -> Rgba {
     alpha(p().veil, 0.32)
