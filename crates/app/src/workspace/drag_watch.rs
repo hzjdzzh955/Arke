@@ -116,6 +116,24 @@ impl Workspace {
             gpui::canvas(
                 |_, _, _| (),
                 |_, (), window, _| {
+                    // The right button during a left drag cancels it outright: no card, no
+                    // hand-off to Windows, no drop on what it passes over. (A right drag is
+                    // the drag itself, and goes on.)
+                    window.on_mouse_event(|e: &gpui::MouseDownEvent, phase, window, cx| {
+                        if phase == gpui::DispatchPhase::Capture
+                            && e.button == MouseButton::Right
+                            && cx.has_active_drag()
+                            && !cx.has_global::<crate::explorer::RightDrag>()
+                        {
+                            if cx.has_global::<crate::explorer::PendingDragOut>() {
+                                cx.remove_global::<crate::explorer::PendingDragOut>();
+                            }
+                            crate::explorer::stop_drag(window, cx);
+                            crate::explorer::clear_drop_hover(cx);
+                            cx.stop_propagation();
+                            window.refresh();
+                        }
+                    });
                     window.on_mouse_event(|_: &gpui::MouseUpEvent, phase, window, cx| {
                         if phase != gpui::DispatchPhase::Capture {
                             return;
@@ -296,8 +314,23 @@ fn hand_drag_to_windows(
             }
             if matches!(end, Ok(crate::shell::DragOutEnd::Returned)) && cx.has_active_drag() {
                 // Dragged back in: Arke's drag continues, and leaving again hands off to Windows
-                // again.
+                // again. Windows' drag loop swallowed the moves on the way back, so tell the
+                // drag where the pointer is now: without it the card stayed hidden until the
+                // next real move, and sometimes for good.
                 cx.set_global(pending);
+                let button = if cx.has_global::<crate::explorer::RightDrag>() {
+                    MouseButton::Right
+                } else {
+                    MouseButton::Left
+                };
+                let _ = window.dispatch_event(
+                    gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                        position: window.mouse_position(),
+                        pressed_button: Some(button),
+                        modifiers: window.modifiers(),
+                    }),
+                    cx,
+                );
             } else {
                 crate::explorer::stop_drag(window, cx);
                 // The finger that held the drag was lifted in Windows' drag loop, which GPUI's
