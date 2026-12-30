@@ -490,10 +490,10 @@ fn drag_card_w() -> Pixels {
     theme::scaled_px(136.)
 }
 fn drag_card_h() -> Pixels {
-    theme::scaled_px(140.)
+    theme::scaled_px(136.)
 }
 fn drag_picture() -> Pixels {
-    theme::scaled_px(80.)
+    theme::scaled_px(72.)
 }
 fn drag_lift() -> Pixels {
     theme::scaled_px(40.)
@@ -1085,14 +1085,16 @@ impl Render for DragPreview {
         let action = Self::action_line(window, cx);
         let picture = match &self.picture {
             Some(picture) => img(picture.clone())
-                .size(drag_picture())
+                .max_w(theme::scaled_px(104.))
+                .max_h(theme::scaled_px(84.))
                 .object_fit(ObjectFit::Contain)
                 .into_any_element(),
             None if self.count > 1 => typed_icon(FileKind::Other, "", drag_picture()),
             None => typed_icon(self.kind, &self.ext, drag_picture()),
         };
-        // A translucent rounded rectangle, as File Explorer draws it, with the picture large
-        // in it and the words under it.
+        // A translucent rounded square, as File Explorer draws it: the picture large in a
+        // fixed box (a tall image is contained, never spilling out), the name on a pill over
+        // the picture's middle, and what letting go would do on a pill under it.
         let card = div()
             .debug_selector(|| "drag-card".to_owned())
             .absolute()
@@ -1104,7 +1106,7 @@ impl Render for DragPreview {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(theme::s_4())
+            .gap(theme::s_6())
             .px(theme::s_8())
             .py(theme::s_8())
             .rounded(theme::r_12())
@@ -1115,16 +1117,40 @@ impl Render for DragPreview {
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(div().opacity(0.78).child(picture))
             .child(
                 div()
-                    .w_full()
-                    .min_w_0()
-                    .truncate()
-                    .text_center()
-                    .child(self.label.clone()),
+                    .w(theme::scaled_px(104.))
+                    .h(theme::scaled_px(84.))
+                    .flex_none()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .opacity(0.78)
+                    .child(picture),
             )
-            .child(action);
+            .child(action)
+            .child(
+                div()
+                    .absolute()
+                    .top(theme::scaled_px(44.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .max_w(theme::scaled_px(116.))
+                            .min_w_0()
+                            .truncate()
+                            .px(theme::s_8())
+                            .py(theme::s_2())
+                            .rounded(theme::r_12())
+                            .bg(theme::blend(theme::overlay(), theme::clear(), 0.12))
+                            .text_center()
+                            .child(self.label.clone()),
+                    ),
+            );
         div().relative().child(card)
     }
 }
