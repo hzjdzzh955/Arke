@@ -50,7 +50,7 @@ use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
     InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ObjectFit, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage,
-    SharedString, StyleRefinement, Styled, WeakEntity, Window, canvas, div, img,
+    SharedString, StyleRefinement, Styled, StyledImage, WeakEntity, Window, canvas, div, img,
 };
 
 use super::drop_policy::{
