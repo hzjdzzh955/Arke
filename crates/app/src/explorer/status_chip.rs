@@ -17,7 +17,9 @@
 //!   folders once their size has been computed; nothing is computed for it. Where the list
 //!   doesn't work out folder sizes, it says how many selected folders that leaves out, with
 //!   "Calculate size" after it, which works out just those (#991, `asked_sizes.rs`).
-//! - With one item selected the row adds when it was modified and created, from the same totals.
+//! - With one item selected the row adds its media details (a picture's or video's dimensions,
+//!   a video's or audio file's length, read in the background by `reads.rs`), then when it was
+//!   modified and created, from the same totals.
 //! - A click on the item count shows the folder's own size after it (`status_total.rs`, #775),
 //!   another click hides it again.
 //! - Settings › Browsing hides it and the list takes the room. Screen readers still find
@@ -88,6 +90,14 @@ impl Explorer {
         {
             text.push_str(" · ");
             text.push_str(&t!("props.calculating"));
+        }
+        // One media file: its dimensions and length, once read in the background. They come
+        // before the dates, so a narrow pane cuts the dates off first.
+        if count == 1 && !self.search.mode {
+            for part in self.status_media_texts() {
+                text.push_str(" · ");
+                text.push_str(&part);
+            }
         }
         // One file or folder: when it was changed and made, as File Explorer's details line has
         // them. Dates come from the totals already taken, formatted once a minute at most.

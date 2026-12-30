@@ -3,9 +3,9 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! What the Details columns that show a value read from each file share (Dimensions, Length,
-//! Bitrate): the files on screen are read on a background thread, what was read is kept, and a
-//! sort by one of the columns waits for every file of the folder to be read before it reorders the
-//! list, once.
+//! Bitrate), and the status row's media details for a single selected file: the files on screen
+//! are read on a background thread, what was read is kept, and a sort by one of the columns waits
+//! for every file of the folder to be read before it reorders the list, once.
 //!
 //! The columns share one store and one reader because a video has a size, a length and a bitrate
 //! in the same details: a file is read once however many of the columns are showing it. A
@@ -15,10 +15,11 @@
 //! Nothing is decoded.
 //!
 //! Only the rows on screen (and a few below them) are asked for, as thumbnails are, and only for
-//! the columns shown; Details without them never reads a file. Files that can't be read, or have
-//! no such value, show an empty cell. While the list is sorted by one of the columns the whole
-//! folder is read (the rows on screen first), and the list is reordered when the last file is
-//! known, so rows don't jump under the pointer as values come in. Until then the folder is in
+//! the columns shown; Details without them never reads a file, except the one file selected for
+//! the status row. Files that can't be read, or have no such value, show an empty cell. While
+//! the list is sorted by one of the columns the whole folder is read (the rows on screen first),
+//! and the list is reordered when the last file is known, so rows don't jump under the pointer
+//! as values come in. Until then the folder is in
 //! name order. Online-only cloud files, servers and phones are never read.
 
 use std::collections::HashMap;
@@ -65,6 +66,12 @@ struct Wants {
 }
 
 impl Wants {
+    /// Everything one file can give, for the status row's single selection.
+    const ALL: Self = Self {
+        size: true,
+        media: true,
+    };
+
     /// What the columns `wanted` picks show.
     fn of(wanted: impl Fn(Col) -> bool) -> Self {
         let mut wants = Self::default();
@@ -246,14 +253,50 @@ impl Reads {
 }
 
 impl Explorer {
-    /// Before each render: while Dimensions, Length or Bitrate is shown (Details) or the list is
-    /// sorted by one of them, read the files on screen, or the whole folder for the sort, on a background
-    /// thread.
+    /// The only selected item in the list on screen, if there is exactly one.
+    fn single_selected_entry(&self) -> Option<Entry> {
+        if self.selection.len() != 1 {
+            return None;
+        }
+        let name = self.selection.names().next()?;
+        let view = self.view()?;
+        let ix = arke_core::selection::position(&view, name, self.cursor)?;
+        view.get(ix).cloned()
+    }
+
+    /// The status row's media details for a single selected file: a picture's or video's
+    /// dimensions, then a video's or audio file's length. Empty until the file has been read in
+    /// the background (`sync_reads`), and for anything without those details.
+    pub(super) fn status_media_texts(&self) -> Vec<String> {
+        if self.search.mode {
+            return Vec::new();
+        }
+        let Some(entry) = self.single_selected_entry() else {
+            return Vec::new();
+        };
+        let Some(seen) = self.reads.of(&entry) else {
+            return Vec::new();
+        };
+        let (width, height) = seen.size;
+        let size = (width > 0 && height > 0)
+            .then(|| super::dimensions::dimensions_text(seen.size).to_string());
+        let length = (seen.millis > 0).then(|| arke_core::media_info::format_duration(seen.millis));
+        size.into_iter().chain(length).collect()
+    }
+
+    /// Before each render: while Dimensions, Length or Bitrate is shown (Details), the list is
+    /// sorted by one of them, or one file is selected for the status row, read the files on
+    /// screen, the whole folder for the sort, or that one file, on a background thread.
     pub(super) fn sync_reads(&mut self, cx: &mut Context<Self>) {
         let details = self.view_mode == ViewMode::Details;
         let shown = Wants::of(|col| details && self.col_shown(col));
         let sorted = Wants::of(|col| col.sort_column().is_some_and(|by| self.sort.uses(by)));
-        if self.search.mode || !(shown.any() || sorted.any()) {
+        let status = if self.display.status_chip && self.selection.len() == 1 {
+            Wants::ALL
+        } else {
+            Wants::default()
+        };
+        if self.search.mode || !(shown.any() || sorted.any() || status.any()) {
             self.reads.stop();
             return;
         }
@@ -284,6 +327,12 @@ impl Explorer {
             for entry in items.into_iter().filter_map(|ix| view.get(ix)) {
                 self.reads.ask(&mut batch, entry, shown, false);
             }
+        }
+        // The status row's one selected file, whatever the view and columns are.
+        if status.any()
+            && let Some(entry) = self.single_selected_entry()
+        {
+            self.reads.ask(&mut batch, &entry, status, false);
         }
         let mut now_settled = None;
         if sorted.any() {
