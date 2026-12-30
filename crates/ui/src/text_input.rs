@@ -259,6 +259,9 @@ pub struct TextInput {
     /// Where the window was last told an input method's candidate window goes, while the box has
     /// the keyboard ([`Self::note_ime_caret`]).
     ime_caret: Option<Bounds<Pixels>>,
+    /// The caret in its on phase ([`Self::render`] runs the blink while focused).
+    caret_on: bool,
+    blink: Option<gpui::Task<()>>,
 }
 
 /// Steps kept for Undo.
@@ -392,6 +395,8 @@ impl TextInput {
             activation: None,
             max_len: None,
             ime_caret: None,
+            caret_on: true,
+            blink: None,
         }
     }
 
@@ -2303,6 +2308,7 @@ impl Element for TextElement {
                 log::warn!("text paint failed: {err}");
             }
             if focus_handle.is_focused(window)
+                && self.input.read(cx).caret_on
                 && let Some(cursor) = prepaint.cursor.take()
             {
                 window.paint_quad(cursor);
@@ -2443,6 +2449,7 @@ impl TextElement {
                 }
             }
             if focus_handle.is_focused(window)
+                && self.input.read(cx).caret_on
                 && let Some(cursor) = prepaint.cursor.take()
             {
                 window.paint_quad(cursor);
@@ -2724,6 +2731,31 @@ impl Render for TextInput {
                     this.close_menu(cx);
                 }
             }));
+        }
+        // The caret blinks while the box has the keyboard, as a Windows edit box's does.
+        if self.focus_handle.is_focused(window) {
+            if self.blink.is_none() {
+                self.caret_on = true;
+                self.blink = Some(cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(530))
+                            .await;
+                        if this
+                            .update(cx, |this, cx| {
+                                this.caret_on = !this.caret_on;
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }));
+            }
+        } else {
+            self.blink = None;
+            self.caret_on = true;
         }
         let menu = self.render_menu(window, cx);
         // The menu is drawn in a window of its own, and the box keeps the keys: the row chosen

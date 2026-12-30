@@ -1955,7 +1955,7 @@ pub fn danger_line() -> Rgba {
 }
 /// Text selection: behind selected text in a text box and in the app's previews.
 pub fn text_selection() -> Rgba {
-    alpha(signal(), 0.28)
+    alpha(signal(), 0.45)
 }
 /// Behind the words a search found, in the names it lists: well above a selected row's wash, so
 /// they show on one too, and below [`text_selection`], which they aren't.
