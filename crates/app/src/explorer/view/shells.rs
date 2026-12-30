@@ -56,6 +56,37 @@ pub(crate) fn scrolled(
         ))
 }
 
+/// `list` scrolling twice as far per wheel notch: a wheel moves a few text lines, which is
+/// most of a Details row but a fraction of a tile row or a photo band, so the grid and the
+/// wall felt stuck. The list itself takes the first half; this adds the same again. Ctrl is
+/// left alone (it zooms), and a page-at-a-time wheel stays a page.
+pub(crate) fn double_wheel(
+    list: impl IntoElement,
+    handle: &UniformListScrollHandle,
+) -> Div {
+    let base = handle.0.borrow().base_handle.clone();
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .on_scroll(move |event: &gpui::ScrollEvent, window, _| {
+            if event.modifiers.control {
+                return;
+            }
+            let delta = event.delta.pixel_delta(window.line_height());
+            if delta.y.is_zero() {
+                return;
+            }
+            let mut offset = base.offset();
+            offset.y += delta.y;
+            base.set_offset(offset);
+        })
+        .child(list)
+}
+
 /// How tall a list's rows are. Split panes are half width, so outside compact density their rows
 /// are tighter than the density's.
 pub(crate) fn row_height(density: Density, split: bool) -> Pixels {

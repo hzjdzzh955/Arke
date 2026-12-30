@@ -42,7 +42,8 @@ use super::cells::{
 use super::decor::Decoration;
 use super::name_text::NameText;
 use super::shells::{
-    has_ring, item_list, row_shell, scrolled, tile_line, tile_name, tile_shell, tile_visual,
+    double_wheel, has_ring, item_list, row_shell, scrolled, tile_line, tile_name, tile_shell,
+    tile_visual,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -1136,7 +1137,7 @@ impl Explorer {
             ),
         )
         .pt(theme::s_4());
-        self.with_scrollbar(list, &self.scroll)
+        self.with_scrollbar(double_wheel(list, &self.scroll), &self.scroll)
     }
 
     /// Details list (also the last column of the column view); when grouped, headers and items are
