@@ -11,7 +11,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, Pixels, Stateful, UniformList,
+    AnyElement, App, Div, ElementId, IntoElement, IsZero, Pixels, Stateful, UniformList,
     UniformListScrollHandle, Window, div, prelude::*, uniform_list,
 };
 
