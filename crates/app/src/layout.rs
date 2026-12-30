@@ -1149,7 +1149,7 @@ mod tests {
     #[test]
     fn an_item_moves_among_the_ones_drawn() {
         let mut s = Settings::default();
-        // A file selected: Open, Cut, Copy, Rename, Delete (paste and new folder aren't drawn).
+        // A file selected, the clipboard empty: Open, Cut, Copy, Rename, Delete.
         let shown = [
             Item::Open,
             Item::Cut,
