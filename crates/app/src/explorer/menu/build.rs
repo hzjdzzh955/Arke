@@ -363,6 +363,14 @@ impl Explorer {
             );
             add_rows(&mut entries, vec![MenuEntry::Separator, new_folder]);
         }
+        // "Paste" folded in with a selection: into the folder shown, as its button does. A
+        // single folder's menu already has its own Paste (into that folder), so not there.
+        if row.is_some_and(|row| self.paste_folded(&row))
+            && !matches!(targets.as_slice(), [(_, true)])
+        {
+            let paste = item(lab("paste", t!("menu.paste")), KEYED, MenuCommand::Paste);
+            add_rows(&mut entries, vec![MenuEntry::Separator, paste]);
+        }
         if row.is_some_and(|row| row.sort_folded()) && !self.search.mode && !targets.is_empty() {
             add_rows(
                 &mut entries,

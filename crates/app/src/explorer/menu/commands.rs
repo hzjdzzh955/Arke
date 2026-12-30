@@ -181,8 +181,10 @@ impl Explorer {
             C::SelectAllText => {
                 self.preview.update(cx, PreviewPane::select_all_text);
             }
-            // From a folder's menu: into that folder; from the background's: into this one.
-            C::Paste | C::PasteInto => match targets.first() {
+            // Paste: into the folder shown (the background's menu, or the pane row's "⋯" with a
+            // selection). PasteInto, from a folder's menu: into that folder.
+            C::Paste => self.paste_files(&PasteFiles, window, cx),
+            C::PasteInto => match targets.first() {
                 Some((folder, true)) => self.paste_into(folder.clone(), cx),
                 _ => self.paste_files(&PasteFiles, window, cx),
             },
