@@ -110,6 +110,7 @@ pub(crate) fn tile_shell(
         .flex_col()
         .items_center()
         .pt(theme::s_2())
+        .pb(theme::s_4())
         .px(theme::s_4())
         .gap(theme::s_2())
         .rounded(theme::r_8())
@@ -145,6 +146,7 @@ pub(crate) fn tile_name() -> Div {
         // rather than clipping the sides.
         .text_ellipsis()
         .text_size(theme::fs_12())
+        .line_height(gpui::relative(1.25))
 }
 
 /// A line of `tiles`, the first `left` from the list's edge and `gap` between two of them
