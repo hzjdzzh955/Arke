@@ -1085,16 +1085,16 @@ impl Render for DragPreview {
         let action = Self::action_line(window, cx);
         let picture = match &self.picture {
             Some(picture) => img(picture.clone())
-                .max_w(theme::scaled_px(104.))
-                .max_h(theme::scaled_px(84.))
+                .max_w(theme::scaled_px(112.))
+                .max_h(theme::scaled_px(112.))
                 .object_fit(ObjectFit::Contain)
                 .into_any_element(),
             None if self.count > 1 => typed_icon(FileKind::Other, "", drag_picture()),
             None => typed_icon(self.kind, &self.ext, drag_picture()),
         };
         // A translucent rounded square, as File Explorer draws it: the picture large in a
-        // fixed box (a tall image is contained, never spilling out), the name on a pill over
-        // the picture's middle, and what letting go would do on a pill under it.
+        // fixed box (a tall image is contained, never spilling out), with the name and what
+        // letting go would do on pills over the picture's middle.
         let card = div()
             .debug_selector(|| "drag-card".to_owned())
             .absolute()
@@ -1119,8 +1119,8 @@ impl Render for DragPreview {
             .text_color(theme::text())
             .child(
                 div()
-                    .w(theme::scaled_px(104.))
-                    .h(theme::scaled_px(84.))
+                    .w(theme::scaled_px(112.))
+                    .h(theme::scaled_px(112.))
                     .flex_none()
                     .overflow_hidden()
                     .flex()
@@ -1129,15 +1129,16 @@ impl Render for DragPreview {
                     .opacity(0.78)
                     .child(picture),
             )
-            .child(action)
             .child(
                 div()
                     .absolute()
-                    .top(theme::scaled_px(44.))
+                    .top(theme::scaled_px(38.))
                     .left_0()
                     .right_0()
                     .flex()
-                    .justify_center()
+                    .flex_col()
+                    .items_center()
+                    .gap(theme::s_4())
                     .child(
                         div()
                             .max_w(theme::scaled_px(116.))
@@ -1149,7 +1150,8 @@ impl Render for DragPreview {
                             .bg(theme::blend(theme::overlay(), theme::clear(), 0.12))
                             .text_center()
                             .child(self.label.clone()),
-                    ),
+                    )
+                    .child(action),
             );
         div().relative().child(card)
     }
