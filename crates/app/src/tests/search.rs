@@ -139,6 +139,10 @@ pub(super) fn panel_name(item: crate::explorer::scope::PanelItem) -> String {
     use crate::explorer::scope::PanelItem;
     match item {
         PanelItem::Scope(scope) => scope.label().into_owned(),
+        PanelItem::Type(choice) => choice.map_or_else(
+            || t!("filter.any_type").into_owned(),
+            |t| crate::explorer::filters::type_label(t).into_owned(),
+        ),
         PanelItem::Filter(facet) => filter_name(facet),
         PanelItem::ClearFilters => t!("filter.clear_all").into_owned(),
         PanelItem::Contents => t!("filter.contents_tip").into_owned(),
@@ -573,9 +577,9 @@ fn a_content_search_says_which_files_it_couldnt_search(cx: &mut TestAppContext) 
     assert!(says(cx, 2), "two with the subfolders");
 }
 
-/// The search panel shows the keys that choose each scope under its segments (#1033).
+/// The search panel shows no shortcut keys under the scope segments.
 #[gpui::test]
-fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
+fn the_search_panel_shows_no_scope_keys(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![file("a.txt", 1)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\");
@@ -587,9 +591,8 @@ fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
     let group = cx
         .debug_bounds("scope-group")
         .expect("the scopes are drawn");
-    let keys = cx.debug_bounds("scope-keys").expect("their keys are drawn");
-    assert!(keys.top() >= group.bottom(), "under the segments");
-    assert!(keys.size.width > gpui::px(0.), "{keys:?}");
+    assert!(group.size.width > gpui::px(0.), "{group:?}");
+    assert!(cx.debug_bounds("scope-keys").is_none(), "no keys row");
 }
 
 /// Ctrl+K goes straight to whole-computer search from anywhere, the cursor in the search box and
