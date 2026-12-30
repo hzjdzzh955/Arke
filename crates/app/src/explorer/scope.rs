@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use arke_core::format::format_count;
 use arke_core::index_query as iq;
-use arke_core::index_query::Facet;
+use arke_core::index_query::{Facet, TypeFilter};
 use arke_core::index_service::{Listed, OpenSearch};
 use arke_core::{Entry, EntryKind, SearchHit, SearchResults};
 use gpui::{
@@ -103,6 +103,8 @@ pub(crate) enum PanelItem {
     IndexService,
     /// "This PC": rebuild the index.
     IndexRebuild,
+    /// One type tab of the filter section (`None`: all types).
+    Type(Option<TypeFilter>),
     Filter(Facet),
     ClearFilters,
     Contents,
@@ -139,7 +141,7 @@ impl SearchPanel {
             menu_cursor: 0,
             menu_keys: false,
             focus,
-            cursor: PanelItem::Scope(Scope::Here),
+            cursor: PanelItem::Scope(Scope::Computer),
             geometry: Rc::default(),
             dismissed: false,
             strip_open: false,
@@ -227,9 +229,10 @@ const MAX_COMPUTER_HITS: usize = 1_000;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Scope {
-    #[default]
     Here,
     Subfolders,
+    /// The default scope a search opens on.
+    #[default]
     Computer,
 }
 
@@ -542,7 +545,13 @@ impl Explorer {
                 rows.push(controls);
             }
         }
-        let mut filters: Vec<PanelItem> = super::filters::FACETS.map(PanelItem::Filter).to_vec();
+        // The type tabs are their own row; Size and Date stay dropdowns under them.
+        let mut types = vec![PanelItem::Type(None)];
+        types.extend(TypeFilter::ALL.map(|t| PanelItem::Type(Some(t))));
+        rows.push(types);
+        let mut filters: Vec<PanelItem> = [Facet::Size, Facet::Date]
+            .map(PanelItem::Filter)
+            .to_vec();
         if self.any_filter() {
             filters.push(PanelItem::ClearFilters);
         }
@@ -638,6 +647,15 @@ impl Explorer {
             }
             // Coming into the scope row from another row: the selected one.
             (PanelItem::Scope(_), _) => self.panel.cursor = PanelItem::Scope(self.scope()),
+            // The type tabs are radio buttons too: Left, Right, Home and End pick.
+            (PanelItem::Type(choice), Move::Left | Move::Right | Move::Home | Move::End) => {
+                self.panel.cursor = next;
+                self.set_type_filter(choice, window, cx);
+            }
+            // Coming into the type row from another row: the tab picked, or all types.
+            (PanelItem::Type(_), _) => {
+                self.panel.cursor = PanelItem::Type(self.type_choice().flatten());
+            }
             _ => self.panel.cursor = next,
         }
         cx.notify();
@@ -652,10 +670,11 @@ impl Explorer {
         let rows = self.panel_rows(cx);
         match self.panel_at(&rows) {
             PanelItem::Scope(scope) => self.set_scope(scope, cx),
+            PanelItem::Type(choice) => self.set_type_filter(choice, window, cx),
             PanelItem::Filter(facet) => self.toggle_filter_menu(facet, true, window, cx),
             PanelItem::ClearFilters => {
                 self.clear_filters(window, cx);
-                self.panel.cursor = PanelItem::Filter(Facet::Type);
+                self.panel.cursor = PanelItem::Type(None);
             }
             PanelItem::Contents => {
                 if self.contents_usable() {
@@ -691,10 +710,12 @@ impl Explorer {
 
     /// Delete on a filter removes it.
     fn panel_clear(&mut self, _: &PanelClear, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panel.menu.is_none()
-            && let PanelItem::Filter(facet) = self.panel.cursor
-        {
-            self.set_facet(facet, None, window, cx);
+        if self.panel.menu.is_none() {
+            match self.panel.cursor {
+                PanelItem::Filter(facet) => self.set_facet(facet, None, window, cx),
+                PanelItem::Type(_) => self.set_type_filter(None, window, cx),
+                _ => {}
+            }
         }
     }
 
@@ -1374,18 +1395,24 @@ impl Explorer {
             .cursor_pointer()
             .text_size(theme::fs_12())
             .whitespace_nowrap()
-            // The shared segmented control: a rounded raised segment inset in the track, in the
-            // regular weight as every segmented control's chosen segment.
-            .map(|d| crate::components::segment(d, on, theme::text_muted()))
-            // The panel's keyboard cursor: the ring of a focused control, over the lift of the
-            // chosen segment.
-            .when(at, |d| {
-                d.shadow(if on {
-                    [theme::elev_thumb(), theme::focus_ring()].concat()
+            .border_1()
+            // The chosen scope is washed in the signal color with its line around it and a
+            // semibold label: the shared segment's raised thumb is the panel's own color in
+            // the dark theme, so which scope was on could hardly be told.
+            .map(|d| {
+                if on {
+                    d.rounded(crate::components::segment_radius())
+                        .bg(theme::signal_wash())
+                        .border_color(theme::signal_line())
+                        .text_color(theme::signal())
+                        .font_weight(theme::FW_STRONG)
                 } else {
-                    theme::focus_ring()
-                })
+                    crate::components::segment(d, false, theme::text_muted())
+                        .border_color(theme::clear())
+                }
             })
+            // The panel's keyboard cursor: the ring of a focused control.
+            .when(at, |d| d.shadow(theme::focus_ring()))
             .child(
                 svg()
                     .path(scope.icon().path())
@@ -1419,27 +1446,8 @@ impl Explorer {
         })
     }
 
-    /// The keys that choose each scope, under its segment, as they are set in Settings (#1033): a
-    /// segment is too narrow to hold its name and "Ctrl+Shift+F" side by side. A scope whose key
-    /// was cleared leaves its place empty, so the others stay under their segments.
-    fn scope_keys_row(keys: [Option<String>; 3]) -> AnyElement {
-        let cells = keys.into_iter().enumerate().map(|(ix, key)| {
-            div().flex_1().min_w_0().flex().justify_center().children(
-                key.map(|key| crate::components::Keycap::new(key).readable(("scope-key", ix))),
-            )
-        });
-        // The track's padding and gap, so each key is centered under its segment.
-        div()
-            .debug_selector(|| "scope-keys".to_owned())
-            .flex()
-            .gap(theme::s_2())
-            .px(theme::s_2())
-            .children(cells)
-            .into_any_element()
-    }
-
     /// The search panel below the focused box (floats over the content): where to search, what
-    /// that scope does (index status for "this PC"), the filters, and a keyboard hint.
+    /// that scope does (index status for "this PC"), and the filters.
     pub(super) fn render_scope_strip(
         &self,
         box_width: Pixels,
@@ -1451,8 +1459,7 @@ impl Explorer {
         let rows = self.panel_rows(cx);
         // The keyboard position, while the panel has focus and no menu is open.
         let cursor = (keyboard && self.panel.menu.is_none()).then(|| self.panel_at(&rows));
-        let keys = Self::scope_keys(cx);
-        let mut shortcuts = keys.clone().into_iter();
+        let mut shortcuts = Self::scope_keys(cx).into_iter();
         let segments = Scope::ALL.map(|scope| {
             Self::scope_segment(
                 scope,
@@ -1488,19 +1495,6 @@ impl Explorer {
             .when(current == Scope::Computer, |d| {
                 d.children(index_controls(cursor, cx))
             });
-        let footer = div()
-            .flex()
-            .justify_end()
-            .text_size(theme::fs_12())
-            .text_color(theme::text_subtle())
-            .child(crate::a11y::readable(
-                "scope-keys-hint",
-                if keyboard {
-                    t!("scope.keys_hint").into_owned()
-                } else {
-                    t!("scope.open_hint").into_owned()
-                },
-            ));
         let panel = div()
             .id("search-panel")
             .key_context(PANEL_CONTEXT)
@@ -1509,11 +1503,11 @@ impl Explorer {
             .relative()
             // At least as wide as the box above it, so the two line up.
             .w(panel_width(box_width))
-            .p(theme::s_16())
+            .p(theme::s_12())
             .flex()
             .flex_col()
             // Sections apart, their parts close: everything on one left edge.
-            .gap(theme::s_16())
+            .gap(theme::s_12())
             // No border: GPUI draws it over the children, through an open filter menu.
             .rounded(theme::r_12())
             .bg(theme::overlay())
@@ -1539,11 +1533,9 @@ impl Explorer {
                             .a11y(gpui::Role::RadioGroup, t!("scope.section"))
                             .children(segments),
                     )
-                    .child(Self::scope_keys_row(keys))
                     .child(status),
             )
             .child(self.render_filter_section(cursor, cx))
-            .child(footer)
             // Last, so it covers what is below its button.
             .children(self.render_filter_menu(keyboard, cx));
         let panel = Self::bind_panel_actions(panel, cx);
@@ -1789,7 +1781,7 @@ fn panel_icon_button(
 #[cfg(test)]
 mod tests {
     use super::{Move, PanelItem, Scope, step};
-    use arke_core::index_query::Facet;
+    use arke_core::index_query::{Facet, TypeFilter};
 
     #[test]
     fn panel_moves_by_row_and_column_and_leaves_at_the_edges() {

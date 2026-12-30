@@ -231,7 +231,7 @@ pub(crate) fn panel_measure(geometry: &Rc<RefCell<PanelGeometry>>) -> impl IntoE
     measure(geometry, Measured::Panel)
 }
 
-fn type_label(t: TypeFilter) -> Cow<'static, str> {
+pub(crate) fn type_label(t: TypeFilter) -> Cow<'static, str> {
     match t {
         TypeFilter::Folder => t!("filter.type_folder"),
         TypeFilter::Document => t!("filter.type_document"),
@@ -422,6 +422,26 @@ impl Explorer {
         self.write_query(text, None, false, window, cx);
     }
 
+    /// Picks a type tab (`None`: all types).
+    pub(super) fn set_type_filter(
+        &mut self,
+        choice: Option<TypeFilter>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_facet(Facet::Type, choice.map(type_term), window, cx);
+    }
+
+    /// The type tab the current text picks: `Some(None)` all types, `Some(Some(t))` a preset,
+    /// `None` a term typed by hand (no tab).
+    pub(super) fn type_choice(&self) -> Option<Option<TypeFilter>> {
+        match iq::type_state(&self.query) {
+            FacetState::Off => Some(None),
+            FacetState::Preset(t) => Some(Some(t)),
+            FacetState::Custom(_) => None,
+        }
+    }
+
     pub(crate) fn toggle_contents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let on = !iq::has_content_term(&self.query);
         let text = iq::set_content_search(&self.query, on);
@@ -551,8 +571,75 @@ impl Explorer {
         cx.notify();
     }
 
-    /// The Filters section of the panel: heading (with Clear filters), the three dropdowns and the
-    /// Contents switch. `cursor` is the keyboard position while the panel has focus.
+    /// The type choices as tabs, picked with one click (no dropdown): all types, then each
+    /// preset, and a term typed by hand while it stands. The picked tab is washed in the
+    /// signal color with its line around it, so it reads at a glance on the panel.
+    fn type_tabs(&self, cursor: Option<PanelItem>, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = self
+            .menu_choices(Facet::Type)
+            .into_iter()
+            .enumerate()
+            .map(|(ix, choice)| {
+                let picked = choice
+                    .term
+                    .as_deref()
+                    .and_then(|term| TypeFilter::ALL.into_iter().find(|t| type_term(*t) == term));
+                let at = cursor == Some(PanelItem::Type(picked))
+                    && (choice.term.is_none() || picked.is_some());
+                let term = choice.term.clone();
+                let on = choice.selected;
+                div()
+                    .id(("filter-type-tab", ix))
+                    .debug_selector(move || format!("filter-type-tab-{ix}"))
+                    .a11y_lazy(gpui::Role::RadioButton, {
+                        let label = choice.label.clone();
+                        move || label.clone()
+                    })
+                    .aria_toggled(crate::a11y::toggled(on))
+                    .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
+                    .flex_none()
+                    .h(theme::h_ctl_sm())
+                    .px(theme::s_8())
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(theme::fs_12())
+                    .whitespace_nowrap()
+                    .border_1()
+                    .map(|d| {
+                        if on {
+                            d.rounded(crate::components::segment_radius())
+                                .bg(theme::signal_wash())
+                                .border_color(theme::signal_line())
+                                .text_color(theme::signal())
+                                .font_weight(theme::FW_STRONG)
+                        } else {
+                            crate::components::segment(d, false, theme::text_muted())
+                                .border_color(theme::clear())
+                        }
+                    })
+                    .when(at, |d| d.shadow(theme::focus_ring()))
+                    .child(choice.label)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.set_facet(Facet::Type, term.as_deref(), window, cx);
+                        this.panel.cursor = PanelItem::Type(picked);
+                    }))
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        crate::components::Segmented::new()
+            .into_div()
+            .id("filter-type-group")
+            .debug_selector(|| "filter-type-group".to_owned())
+            .a11y(gpui::Role::RadioGroup, t!("filter.type"))
+            .flex_wrap()
+            .children(tabs)
+            .into_any_element()
+    }
+
+    /// The Filters section of the panel: heading (with Clear filters), the type tabs, the Size
+    /// and Date dropdowns and the Contents switch. `cursor` is the keyboard position while the
+    /// panel has focus.
     pub(super) fn render_filter_section(
         &self,
         cursor: Option<PanelItem>,
@@ -573,7 +660,7 @@ impl Explorer {
                 }))
                 .into_any_element()
         });
-        let buttons = FACETS.map(|facet| {
+        let buttons = [Facet::Size, Facet::Date].map(|facet| {
             let at = cursor == Some(PanelItem::Filter(facet));
             self.filter_button(facet, at, cx)
         });
@@ -582,6 +669,7 @@ impl Explorer {
             .flex_col()
             .gap(theme::s_8())
             .child(super::scope::panel_heading(t!("filter.section"), clear))
+            .child(self.type_tabs(cursor, cx))
             .child(
                 div()
                     .id("filter-group")
@@ -1110,7 +1198,7 @@ fn take(msg: Found, found: &mut Vec<Match>) -> bool {
 }
 
 /// The term a Type choice writes.
-const fn type_term(t: TypeFilter) -> &'static str {
+pub(super) const fn type_term(t: TypeFilter) -> &'static str {
     match t {
         TypeFilter::Folder => "type:folder",
         TypeFilter::Document => "type:document",

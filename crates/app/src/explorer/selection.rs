@@ -324,21 +324,28 @@ impl Explorer {
         super::row_height(self.display.density, self.pane.split)
     }
 
+    /// Whether search hits show thumbnails: the setting is on and the view is not Details.
+    /// Details keeps the original compact rows with the small type icon, so the view switcher
+    /// chooses between the two in search results too.
+    pub(crate) fn search_thumbs_on(&self) -> bool {
+        self.display.show_thumbnails && self.view_mode != ViewMode::Details
+    }
+
     /// How large a search hit's thumbnail is drawn: half again the row height (48 px at the
     /// standard density), so pictures and videos can be told apart in the results, which have
-    /// no Icons view. The plain icon size with thumbnails off.
+    /// no Icons view. The plain icon size in Details or with thumbnails off.
     pub(crate) fn search_thumb_size(&self) -> Pixels {
-        if self.display.show_thumbnails {
+        if self.search_thumbs_on() {
             px((f32::from(self.row_height()) * 1.5).round())
         } else {
             theme::icon()
         }
     }
 
-    /// How tall a search hit's row is: room for its thumbnail, or the plain row height with
-    /// thumbnails off.
+    /// How tall a search hit's row is: room for its thumbnail, or the plain row height in
+    /// Details or with thumbnails off.
     pub(crate) fn search_row_height(&self) -> Pixels {
-        if self.display.show_thumbnails {
+        if self.search_thumbs_on() {
             self.search_thumb_size() + theme::s_8()
         } else {
             self.row_height()
