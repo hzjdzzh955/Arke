@@ -490,7 +490,7 @@ fn drag_card_w() -> Pixels {
     theme::scaled_px(136.)
 }
 fn drag_card_h() -> Pixels {
-    theme::scaled_px(152.)
+    theme::scaled_px(140.)
 }
 fn drag_picture() -> Pixels {
     theme::scaled_px(80.)
@@ -803,10 +803,11 @@ fn shelf_image_job(path: PathBuf, is_dir: bool, count: usize) -> DragImageJob {
 }
 
 impl DragPreview {
-    /// The card's lines under the name: what letting go where the pointer is would do (the drop
-    /// policy's answer for the place under it, naming its folder), and the keys that change that,
-    /// where they do. Over no place that answered, it says to drag onto a folder.
-    fn action_lines(window: &Window, cx: &App) -> (gpui::Div, Option<gpui::Div>) {
+    /// The card's line under the name: what letting go where the pointer is would do (the drop
+    /// policy's answer for the place under it, naming its folder), on a pill of its own so it
+    /// stays readable over the translucent card. Over no place that answered, it says to drag
+    /// onto a folder.
+    fn action_line(window: &Window, cx: &App) -> gpui::Div {
         let place = hovered_at(window.mouse_position(), cx);
         let decision = place.map(|p| p.decision);
         let dest = place.and_then(|p| p.dest.as_deref());
@@ -825,33 +826,31 @@ impl DragPreview {
         } else {
             t!(key).into_owned()
         };
-        let color = if strong {
-            theme::text()
-        } else {
-            theme::text_subtle()
-        };
-        let line = div()
+        div()
+            .max_w_full()
+            .min_w_0()
             .flex()
             .items_center()
             .justify_center()
             .gap(theme::s_6())
+            .px(theme::s_8())
+            .py(theme::s_2())
+            .rounded(theme::r_12())
+            .bg(theme::blend(theme::overlay(), theme::clear(), 0.12))
             .text_size(theme::fs_12())
-            .text_color(color)
+            .text_color(theme::text())
             .child(
                 gpui::svg()
                     .path(icon.path())
+                    .flex_none()
                     .size(theme::icon_sm())
-                    .text_color(color),
+                    .text_color(if strong {
+                        theme::signal()
+                    } else {
+                        theme::text_subtle()
+                    }),
             )
-            .child(text);
-        let keys = decision.and_then(|d| d.keys_hint()).map(|hint| {
-            div()
-                .text_size(theme::fs_12())
-                .text_color(theme::text_subtle())
-                .text_center()
-                .child(t!(hint).into_owned())
-        });
-        (line, keys)
+            .child(div().min_w_0().truncate().child(text))
     }
 }
 
@@ -1083,7 +1082,7 @@ impl Render for DragPreview {
         if cx.has_global::<DraggingOutside>() {
             return div();
         }
-        let (action, keys) = Self::action_lines(window, cx);
+        let action = Self::action_line(window, cx);
         let picture = match &self.picture {
             Some(picture) => img(picture.clone())
                 .size(drag_picture())
@@ -1125,8 +1124,7 @@ impl Render for DragPreview {
                     .text_center()
                     .child(self.label.clone()),
             )
-            .child(action)
-            .children(keys);
+            .child(action);
         div().relative().child(card)
     }
 }
