@@ -563,7 +563,25 @@ impl Explorer {
                 .position(|a| *a == act)
                 .is_some_and(|ix| layout.shows(ix))
         };
-        let actions = &self.display.bar.actions;
+        // Paste sits right of Copy in the selection's row (right of Copy to/Move to in split
+        // view), wherever the arrangement has it: cut, copy, paste read as one group.
+        let mut actions: Vec<Item> = self
+            .display
+            .bar
+            .actions
+            .iter()
+            .copied()
+            .filter(|item| *item != Item::Paste)
+            .collect();
+        if self.display.bar.actions.contains(&Item::Paste) {
+            let at = actions
+                .iter()
+                .position(|item| *item == Item::Copy)
+                .or_else(|| actions.iter().position(|item| *item == Item::Peer))
+                .map_or(actions.len(), |ix| ix + 1);
+            actions.insert(at, Item::Paste);
+        }
+        let actions = &actions;
         // The divider that ends Copy to/Move to goes only between them and what follows.
         let after_peer = actions
             .iter()

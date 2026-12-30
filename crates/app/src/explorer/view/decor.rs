@@ -291,7 +291,7 @@ impl Explorer {
     ) -> Vec<Option<ItemPicture>> {
         let icon_px =
             crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-        let thumb_px = self.display.show_thumbnails.then(|| {
+        let thumb_px = self.search_thumbs_on().then(|| {
             arke_core::thumbs::source_size(
                 f32::from(self.search_thumb_size()),
                 self.measured.ui_scale,
