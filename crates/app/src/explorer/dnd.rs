@@ -49,8 +49,8 @@ use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
     InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage, SharedString,
-    StyleRefinement, Styled, WeakEntity, Window, canvas, div,
+    MouseUpEvent, ObjectFit, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage,
+    SharedString, StyleRefinement, Styled, WeakEntity, Window, canvas, div, img,
 };
 
 use super::drop_policy::{
@@ -66,6 +66,7 @@ mod writable;
 use crate::recycle_bin::RecycleBin;
 use crate::shell::{DragImage, DragImageRequest, RecycledItem};
 use crate::theme;
+use crate::theme::UiFont as _;
 pub(crate) use hold::{hold_temp_drop, in_drop_folder, in_temp_folder, new_drop_folder, settle};
 pub(crate) use shortcut::forget as forget_shortcuts;
 use shortcut::{Lead, is_shortcut};
@@ -483,11 +484,29 @@ fn thumbnail_of(image: &RenderImage) -> Option<Thumbnail> {
     })
 }
 
-/// Small card that follows the cursor during a drag.
+/// The drag card's size, its picture's, and how far its center sits above the pointer: like
+/// File Explorer's drag image, centered on the pointer and lifted clear of it.
+fn drag_card_w() -> Pixels {
+    theme::scaled_px(184.)
+}
+fn drag_card_h() -> Pixels {
+    theme::scaled_px(188.)
+}
+fn drag_picture() -> Pixels {
+    theme::scaled_px(96.)
+}
+fn drag_lift() -> Pixels {
+    theme::scaled_px(48.)
+}
+
+/// Card that follows the cursor during a drag: a translucent rounded rectangle holding a
+/// large picture of what is dragged, its name, and what letting go would do.
 pub(crate) struct DragPreview {
     label: SharedString,
     count: usize,
     kind: FileKind,
+    /// The first item's thumbnail or own icon, where the list had one loaded.
+    picture: Option<Arc<RenderImage>>,
     /// The first item's extension, in lowercase, for its icon.
     ext: String,
     /// Offset of the press from the row's top-left. GPUI draws the drag view at cursor minus this
@@ -510,7 +529,7 @@ impl DragPreview {
         } else {
             end_list_drag(cx);
         }
-        let preview = Self {
+        let mut preview = Self {
             grab,
             ..Self::new(dragged, cx)
         };
@@ -549,6 +568,7 @@ impl DragPreview {
         } else if let Some(source) = dragged.source.upgrade() {
             let job = source.update(cx, |e, cx| e.drag_image_job(dragged.ix, count, cx));
             if let Some(job) = job {
+                preview.picture = job.ready.clone().and_then(crate::media::to_render_image);
                 Self::prepare_image(job, id, &source.read(cx).services.clone(), cx);
             }
         }
@@ -758,6 +778,7 @@ impl DragPreview {
             label: label.into(),
             count: paths.len(),
             kind,
+            picture: None,
             ext,
             grab: gpui::Point::default(),
         }
@@ -812,6 +833,7 @@ impl DragPreview {
         let line = div()
             .flex()
             .items_center()
+            .justify_center()
             .gap(theme::s_6())
             .text_size(theme::fs_12())
             .text_color(color)
@@ -826,6 +848,7 @@ impl DragPreview {
             div()
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
+                .text_center()
                 .child(t!(hint).into_owned())
         });
         (line, keys)
@@ -928,11 +951,10 @@ impl Landing {
     fn start(key: SharedString, (kind, ext): (FileKind, String), window: &Window, cx: &mut App) {
         let mut cue = crate::motion::Cue::default();
         cue.fire();
-        // In the card's corner, which is just below-right of the pointer ([`DragPreview`]).
-        let half = theme::icon() / 2.;
+        // The card's picture, centered on the pointer and lifted above it ([`DragPreview`]).
         let in_card = gpui::point(
-            theme::s_12() + theme::s_12() + half,
-            theme::s_12() + theme::s_6() + half,
+            theme::scaled_px(0.),
+            theme::s_12() + drag_picture() / 2. - drag_card_h() / 2. - drag_lift(),
         );
         cx.set_global(Self {
             window: window.window_handle().window_id(),
@@ -1062,37 +1084,50 @@ impl Render for DragPreview {
             return div();
         }
         let (action, keys) = Self::action_lines(window, cx);
-        // Place the card just below-right of the cursor like Explorer, regardless of where the row
-        // was grabbed.
-        let card = theme::lifted(div())
+        let picture = match &self.picture {
+            Some(picture) => img(picture.clone())
+                .size(drag_picture())
+                .object_fit(ObjectFit::Contain)
+                .into_any_element(),
+            None if self.count > 1 => typed_icon(FileKind::Other, "", drag_picture()),
+            None => typed_icon(self.kind, &self.ext, drag_picture()),
+        };
+        // A translucent rounded rectangle, as File Explorer draws it, with the picture large
+        // in it and the words under it.
+        let card = div()
             .debug_selector(|| "drag-card".to_owned())
+            .absolute()
+            .left(self.grab.x - drag_card_w() / 2.)
+            .top(self.grab.y - drag_card_h() / 2. - drag_lift())
+            .w(drag_card_w())
+            .h(drag_card_h())
             .flex()
             .flex_col()
-            .gap(theme::s_2())
+            .items_center()
+            .justify_center()
+            .gap(theme::s_6())
             .px(theme::s_12())
-            .py(theme::s_6())
-            .rounded(theme::r_8())
+            .py(theme::s_12())
+            .rounded(theme::r_12())
+            .border_1()
+            .border_color(theme::line())
+            .bg(theme::blend(theme::overlay(), theme::clear(), 0.18))
+            .shadow(theme::elev_float())
+            .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
+            .child(div().opacity(0.88).child(picture))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(if self.count > 1 {
-                        typed_icon(FileKind::Other, "", theme::icon())
-                    } else {
-                        typed_icon(self.kind, &self.ext, theme::icon())
-                    })
+                    .w_full()
+                    .min_w_0()
+                    .truncate()
+                    .text_center()
                     .child(self.label.clone()),
             )
             .child(action)
             .children(keys);
-        div()
-            .pl(self.grab.x + theme::s_12())
-            .pt(self.grab.y + theme::s_12())
-            .child(card)
-    }
+        div().relative().child(card)
 }
 
 /// Volume or share root: the first path component, lowercased. Each server and each phone is a
