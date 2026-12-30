@@ -487,16 +487,16 @@ fn thumbnail_of(image: &RenderImage) -> Option<Thumbnail> {
 /// The drag card's size, its picture's, and how far its center sits above the pointer: like
 /// File Explorer's drag image, centered on the pointer and lifted clear of it.
 fn drag_card_w() -> Pixels {
-    theme::scaled_px(184.)
+    theme::scaled_px(136.)
 }
 fn drag_card_h() -> Pixels {
-    theme::scaled_px(188.)
+    theme::scaled_px(152.)
 }
 fn drag_picture() -> Pixels {
-    theme::scaled_px(96.)
+    theme::scaled_px(80.)
 }
 fn drag_lift() -> Pixels {
-    theme::scaled_px(48.)
+    theme::scaled_px(40.)
 }
 
 /// Card that follows the cursor during a drag: a translucent rounded rectangle holding a
@@ -1105,18 +1105,18 @@ impl Render for DragPreview {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(theme::s_6())
-            .px(theme::s_12())
-            .py(theme::s_12())
+            .gap(theme::s_4())
+            .px(theme::s_8())
+            .py(theme::s_8())
             .rounded(theme::r_12())
             .border_1()
             .border_color(theme::line())
-            .bg(theme::blend(theme::overlay(), theme::clear(), 0.18))
+            .bg(theme::blend(theme::overlay(), theme::clear(), 0.42))
             .shadow(theme::elev_float())
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(div().opacity(0.88).child(picture))
+            .child(div().opacity(0.78).child(picture))
             .child(
                 div()
                     .w_full()
