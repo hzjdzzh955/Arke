@@ -312,10 +312,6 @@ fn hand_drag_to_windows(
             if cx.has_global::<crate::explorer::DraggingOutside>() {
                 cx.remove_global::<crate::explorer::DraggingOutside>();
             }
-            log::info!(
-                "drag out: ended {end:?}, Arke drag still active: {}",
-                cx.has_active_drag()
-            );
             if matches!(end, Ok(crate::shell::DragOutEnd::Returned)) && cx.has_active_drag() {
                 // Dragged back in: Arke's drag continues, and leaving again hands off to Windows
                 // again. Windows' drag loop swallowed the moves on the way back, so tell the
