@@ -1128,6 +1128,7 @@ impl Render for DragPreview {
             .child(action)
             .children(keys);
         div().relative().child(card)
+    }
 }
 
 /// Volume or share root: the first path component, lowercased. Each server and each phone is a
