@@ -136,3 +136,12 @@ SOFTWARE.
 
 No code was copied. They were only read to understand list virtualization and file watching;
 Arke's implementation is independent.
+
+## Fluent Emoji (file folder)
+
+- License: MIT License
+- Copyright © Microsoft Corporation
+- Source: <https://github.com/microsoft/fluentui-emoji>
+
+The application icon (`crates/app/assets/brand/`) is the "file folder" image from
+Microsoft's Fluent Emoji set (3D variant), resized into the icon sizes Arke ships.
