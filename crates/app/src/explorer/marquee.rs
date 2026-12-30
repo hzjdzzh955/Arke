@@ -318,7 +318,12 @@ impl Explorer {
     /// The height of a row as the list shown really draws it ([`drawn_height`]): what turns a
     /// place in the list into a row, and back.
     pub(super) fn laid_out_row_height(&self) -> Pixels {
-        self.laid_out_item_height(self.row_height())
+        let computed = if self.search.mode {
+            self.search_row_height()
+        } else {
+            self.row_height()
+        };
+        self.laid_out_item_height(computed)
     }
 
     fn laid_out_item_height(&self, computed: Pixels) -> Pixels {

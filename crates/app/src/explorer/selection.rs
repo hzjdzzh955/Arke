@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::{Entry, NavKind, SearchHit, Selection};
-use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
+use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window, px};
 
 use super::enter::{EnterIn, as_folder, folder_shortcut_target, is_shortcut_file, opens_here};
 use super::packed::say_copies_stay_copies;
@@ -324,9 +324,35 @@ impl Explorer {
         super::row_height(self.display.density, self.pane.split)
     }
 
+    /// How large a search hit's thumbnail is drawn: half again the row height (48 px at the
+    /// standard density), so pictures and videos can be told apart in the results, which have
+    /// no Icons view. The plain icon size with thumbnails off.
+    pub(crate) fn search_thumb_size(&self) -> Pixels {
+        if self.display.show_thumbnails {
+            px((f32::from(self.row_height()) * 1.5).round())
+        } else {
+            theme::icon()
+        }
+    }
+
+    /// How tall a search hit's row is: room for its thumbnail, or the plain row height with
+    /// thumbnails off.
+    pub(crate) fn search_row_height(&self) -> Pixels {
+        if self.display.show_thumbnails {
+            self.search_thumb_size() + theme::s_8()
+        } else {
+            self.row_height()
+        }
+    }
+
     pub(super) fn page_rows(&self, window: &Window) -> usize {
         let height: Pixels = window.viewport_size().height - Self::list_chrome();
-        ((height / self.row_height()).floor() as usize).max(1)
+        let row = if self.search.mode {
+            self.search_row_height()
+        } else {
+            self.row_height()
+        };
+        ((height / row).floor() as usize).max(1)
     }
 
     /// Where `step` goes, skipping the items of collapsed sections.
