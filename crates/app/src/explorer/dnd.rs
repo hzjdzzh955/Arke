@@ -836,9 +836,9 @@ impl DragPreview {
             .px(theme::s_8())
             .py(theme::s_2())
             .rounded(theme::r_12())
-            .bg(theme::blend(theme::overlay(), theme::clear(), 0.12))
+            .bg(theme::drag_pill())
             .text_size(theme::fs_12())
-            .text_color(theme::text())
+            .text_color(theme::dark_text())
             .child(
                 gpui::svg()
                     .path(icon.path())
@@ -1147,7 +1147,8 @@ impl Render for DragPreview {
                             .px(theme::s_8())
                             .py(theme::s_2())
                             .rounded(theme::r_12())
-                            .bg(theme::blend(theme::overlay(), theme::clear(), 0.12))
+                            .bg(theme::drag_pill())
+                            .text_color(theme::dark_text())
                             .text_center()
                             .child(self.label.clone()),
                     )
